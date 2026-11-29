@@ -1,0 +1,244 @@
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+
+// Button GPIO pins
+#define BTN_UP 18
+#define BTN_DOWN 19
+#define BTN_LEFT 16
+#define BTN_RIGHT 17
+#define BTN_SELECT 23
+#define BTN_BACK 25
+
+Adafruit_SSD1306 display(
+  SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET
+);
+
+const char* menuItems[] = {
+  "System Info",
+  "Settings",
+  "Apps",
+  "About MiniOS"
+};
+
+const int MENU_COUNT = 4;
+int selected = 0;
+
+enum Screen {
+  HOME,
+  SYSTEM_INFO,
+  SETTINGS,
+  APPS,
+  ABOUT
+};
+
+Screen currentScreen = HOME;
+
+// Previous button states
+bool previousUp = HIGH;
+bool previousDown = HIGH;
+bool previousLeft = HIGH;
+bool previousRight = HIGH;
+bool previousSelect = HIGH;
+bool previousBack = HIGH;
+
+// Draw the home menu
+void drawHome() {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.println("MINIOS v0.3");
+  display.drawLine(0, 11, 127, 11, SSD1306_WHITE);
+
+  for (int i = 0; i < MENU_COUNT; i++) {
+    display.setCursor(4, 16 + i * 12);
+
+    if (i == selected) {
+      display.print(">");
+    } else {
+      display.print(" ");
+    }
+
+    display.println(menuItems[i]);
+  }
+
+  display.display();
+}
+
+// Draw a screen with a title and message
+void drawMessage(const char* title, const char* message) {
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+
+  display.setTextSize(1);
+  display.setCursor(0, 0);
+  display.println(title);
+  display.drawLine(0, 11, 127, 11, SSD1306_WHITE);
+
+  display.setCursor(0, 20);
+  display.println(message);
+
+  display.setCursor(0, 54);
+  display.println("LEFT/SEL/BACK: Home");
+
+  display.display();
+}
+
+// Open the selected menu item
+void openSelected() {
+  switch (selected) {
+    case 0:
+      currentScreen = SYSTEM_INFO;
+      break;
+
+    case 1:
+      currentScreen = SETTINGS;
+      break;
+
+    case 2:
+      currentScreen = APPS;
+      break;
+
+    case 3:
+      currentScreen = ABOUT;
+      break;
+  }
+}
+
+// Draw whichever screen is currently active
+void drawCurrentScreen() {
+  switch (currentScreen) {
+    case HOME:
+      drawHome();
+      break;
+
+    case SYSTEM_INFO:
+      drawMessage(
+        "SYSTEM INFO",
+        "ESP32 DevKit V1\nMiniOS v0.3\nOLED: 128x64"
+      );
+      break;
+
+    case SETTINGS:
+      drawMessage(
+        "SETTINGS",
+        "More settings\ncoming soon!"
+      );
+      break;
+
+    case APPS:
+      drawMessage(
+        "APPLICATIONS",
+        "No apps installed\ncoming soon!"
+      );
+      break;
+
+    case ABOUT:
+      drawMessage(
+        "ABOUT MINIOS",
+        "Created by Yousuf Ghasmane!\nVersion 0.3"
+      );
+      break;
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  // Configure all six buttons
+  pinMode(BTN_UP, INPUT_PULLUP);
+  pinMode(BTN_DOWN, INPUT_PULLUP);
+  pinMode(BTN_LEFT, INPUT_PULLUP);
+  pinMode(BTN_RIGHT, INPUT_PULLUP);
+  pinMode(BTN_SELECT, INPUT_PULLUP);
+  pinMode(BTN_BACK, INPUT_PULLUP);
+
+  // Initialize OLED
+  Wire.begin(21, 22);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    while (true) {}
+  }
+
+  drawCurrentScreen();
+}
+
+void loop() {
+  // Read all six buttons
+  bool up = digitalRead(BTN_UP);
+  bool down = digitalRead(BTN_DOWN);
+  bool left = digitalRead(BTN_LEFT);
+  bool right = digitalRead(BTN_RIGHT);
+  bool select = digitalRead(BTN_SELECT);
+  bool back = digitalRead(BTN_BACK);
+  if (up != previousUp || down != previousDown) {
+  Serial.print("UP: ");
+  Serial.print(up);
+  Serial.print("  DOWN: ");
+  Serial.println(down);
+}
+
+  // Detect newly pressed buttons (HIGH -> LOW)
+  bool upPressed = (previousUp == HIGH && up == LOW);
+  bool downPressed = (previousDown == HIGH && down == LOW);
+  bool leftPressed = (previousLeft == HIGH && left == LOW);
+  bool rightPressed = (previousRight == HIGH && right == LOW);
+  bool selectPressed = (previousSelect == HIGH && select == LOW);
+  bool backPressed = (previousBack == HIGH && back == LOW);
+
+  if (currentScreen == HOME) {
+
+    // Navigate upward
+    if (upPressed) {
+      selected--;
+
+      if (selected < 0) {
+        selected = MENU_COUNT - 1;
+      }
+
+      drawHome();
+    }
+
+    // Navigate downward
+    if (downPressed) {
+      selected++;
+
+      if (selected >= MENU_COUNT) {
+        selected = 0;
+      }
+
+      drawHome();
+    }
+
+    // RIGHT or SELECT opens the highlighted item
+    if (rightPressed || selectPressed) {
+      openSelected();
+      drawCurrentScreen();
+    }
+
+  } else {
+
+    // LEFT, BACK, or SELECT returns to the home menu
+    if (leftPressed || backPressed || selectPressed) {
+      currentScreen = HOME;
+      drawCurrentScreen();
+    }
+
+  }
+
+  // Save current states for next loop
+  previousUp = up;
+  previousDown = down;
+  previousLeft = left;
+  previousRight = right;
+  previousSelect = select;
+  previousBack = back;
+
+  // Simple button debounce
+  delay(35);
+}
